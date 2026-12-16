@@ -122,8 +122,8 @@ async def elite_save_authorized_txt(client, message):
     if not elite_owner_allowed(message.from_user):
         await message.reply_text("Private vault. Owner access required.")
         return
-    source = message.reply_to_message or message
-    if not source.document and not source.text:
+    source = message.reply_to_message or (message if message.document else None)
+    if source is None or (not source.document and not source.text):
         await message.reply_text(
             "To save your own TXT: send a .txt document or text message, "
             "then reply to it with /elitesave Course Name. "
@@ -153,9 +153,9 @@ async def elite_save_authorized_txt(client, message):
         vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
         digest = await asyncio.to_thread(vault.save, message.from_user.id, name, body)
         await message.reply_text(
-            f"Saved to your private TXT vault: {name}\\n"
-            f"SHA256: {digest}\\n"
-            f"Download: /eliteget {digest}\\n"
+            f"Saved to your private TXT vault: {name}\n"
+            f"SHA256: {digest}\n"
+            f"Download: /eliteget {digest}\n"
             "Note: Render's temporary filesystem can lose vault history on redeploy. "
             "Keep the original TXT or configure persistent storage.",
             parse_mode=ParseMode.DISABLED
@@ -236,16 +236,16 @@ async def elite_navigation(client, query):
             await query.message.reply_text(chunk, parse_mode=ParseMode.DISABLED)
     elif section == "export":
         await query.message.reply_text(
-            "TXT IMPORT STUDIO\\n\\n"
-            "1. Send a TXT document or a text message to this bot.\\n"
-            "2. Reply to it with /elitesave Course Name\\n"
-            "3. View History, or use /eliteget SHA256 to download it.\\n\\n"
+            "TXT IMPORT STUDIO\n\n"
+            "1. Send a TXT document or a text message to this bot.\n"
+            "2. Reply to it with /elitesave Course Name\n"
+            "3. View History, or use /eliteget SHA256 to download it.\n\n"
             "Import is owner-only and limited to 1 MiB of UTF-8 text. "
             "This does not extract content from a course platform. "
             "Render's temporary disk does not provide durable storage."
         )
     elif section == "status":
-        await query.message.reply_text("Bot online. Dashboard callbacks operational.\\nTXT Vault Import: available\\nOfficial course APIs: not connected.")
+        await query.message.reply_text("Bot online. Dashboard callbacks operational.\nTXT Vault Import: available\nOfficial course APIs: not connected.")
     elif section == "login":
         await query.message.reply_text("Official course-platform login is not connected. Approved provider API access is required.")
     else:
