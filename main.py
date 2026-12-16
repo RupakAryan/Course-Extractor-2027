@@ -99,8 +99,15 @@ async def elite_admin(client, message):
         parse_mode=ParseMode.DISABLED
     )
 
+def elite_owner_allowed(user):
+    owner = os.environ.get("ELITE_OWNER_ID", "").strip()
+    return bool(user and owner.isdigit() and int(owner) > 0 and user.id == int(owner))
+
 @bot.on_message(filters.command(["elite"]) & filters.private)
 async def elite_dashboard(client, message):
+    if not elite_owner_allowed(message.from_user):
+        await message.reply_text("Private workspace. Owner access required.")
+        return
     await message.reply_text(
         "💎 EXTRACTOR ELITE — V4.0\n\nPremium workspace preview",
         reply_markup=InlineKeyboardMarkup([
@@ -117,6 +124,8 @@ async def elite_navigation(client, query):
     section = query.data.split(":", 1)[1]
     await query.answer()
     if not query.from_user or query.message.chat.id != query.from_user.id:
+        return
+    if not elite_owner_allowed(query.from_user):
         return
     if section in ("history", "vault"):
         from elite_storage import ExportVault, message_chunks
