@@ -23,11 +23,11 @@ class VaultTests(unittest.TestCase):
         self.assertTrue(all(len(chunk) <= 3500 for chunk in chunks))
 
     def test_user_txt_import_validation(self):
-        sample = decode_uploaded_txt("notes.TXT", b"\\xef\\xbb\\xbfOriginal notes")
+        sample = decode_uploaded_txt("notes.TXT", b"\xef\xbb\xbfOriginal notes")
         self.assertEqual(sample, "Original notes")
         for name, data in [
             ("notes.pdf", b"Example"), ("notes.txt", b""),
-            ("notes.txt", b"\\x00binary"), ("notes.txt", b"not valid \\xff"),
+            ("notes.txt", b"\x00binary"), ("notes.txt", b"not valid \xff"),
             ("notes.txt", b"a" * (1_048_576 + 1)),
         ]:
             with self.subTest(name=name, size=len(data)):
