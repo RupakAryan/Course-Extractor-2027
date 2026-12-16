@@ -55,3 +55,18 @@ def decode_uploaded_txt(filename, payload, max_bytes=1_048_576):
     if not body.strip() or "\x00" in body:
         raise ValueError("TXT is empty or contains binary data.")
     return body
+
+
+def parse_inline_txt_command(args):
+    """Parse '/elitesave Course Title | text' arguments without a Telegram reply.
+
+    Returns None for the original reply/document workflow.
+    """
+    if not isinstance(args, str) or "|" not in args:
+        return None
+    title, text = args.split("|", 1)
+    title = title.strip()
+    if not title or len(title) > 160 or any(ord(ch) < 32 for ch in title):
+        raise ValueError("Course title must be 1 to 160 printable characters.")
+    body = decode_uploaded_txt("telegram-note.txt", text.strip().encode("utf-8"))
+    return title, body
