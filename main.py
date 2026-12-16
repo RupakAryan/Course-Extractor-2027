@@ -117,39 +117,44 @@ def elite_owner_allowed(user):
 
 @bot.on_message(filters.command(["elitesave"]) & filters.private)
 async def elite_save_authorized_txt(client, message):
-    """Import only text or a TXT document explicitly supplied by the owner."""
+    """Import owner-supplied text: one-message, replied message or TXT document."""
     from pyrogram.enums import ParseMode
+    from elite_storage import ExportVault, decode_uploaded_txt, parse_inline_txt_command
     if not elite_owner_allowed(message.from_user):
         await message.reply_text("Private vault. Owner access required.")
         return
-    source = message.reply_to_message or (message if message.document else None)
-    if source is None or (not source.document and not source.text):
-        await message.reply_text(
-            "To save your own TXT: send a .txt document or text message, "
-            "then reply to it with /elitesave Course Name. "
-            "You may also send a .txt file with the caption /elitesave Course Name."
-        )
-        return
-    from elite_storage import ExportVault, decode_uploaded_txt
+    raw_args = " ".join(message.command[1:]).strip() if message.command else ""
     try:
-        if source.document:
-            filename = source.document.file_name or ""
-            if not filename.lower().endswith(".txt"):
-                raise ValueError("Only .txt files can be imported.")
-            if source.document.file_size and source.document.file_size > 1_048_576:
-                raise ValueError("TXT exceeds 1 MiB.")
-            buffer = await client.download_media(source, in_memory=True)
-            if buffer is None:
-                raise ValueError("Telegram file download failed.")
-            body = decode_uploaded_txt(filename, buffer.getvalue())
-            default_title = filename.rsplit(".", 1)[0]
+        inline = parse_inline_txt_command(raw_args) if not message.reply_to_message and not message.document else None
+        if inline is not None:
+            name, body = inline
         else:
-            body = decode_uploaded_txt("telegram-note.txt", source.text.encode("utf-8"))
-            default_title = f"Telegram note {source.id}"
-        name = " ".join(message.command[1:]).strip() if message.command else ""
-        name = name or default_title
-        if not name or len(name) > 160 or any(ord(ch) < 32 for ch in name):
-            raise ValueError("Course title must be 1 to 160 printable characters.")
+            source = message.reply_to_message or (message if message.document else None)
+            if source is None or (not source.document and not source.text):
+                await message.reply_text(
+                    "EASIEST METHOD (no Reply needed):\n"
+                    "/elitesave Test Notes | Hello Test TXT\n\n"
+                    "Or send text / a .txt document, then REPLY to that message with "
+                    "/elitesave Test Notes."
+                )
+                return
+            if source.document:
+                filename = source.document.file_name or ""
+                if not filename.lower().endswith(".txt"):
+                    raise ValueError("Only .txt files can be imported.")
+                if source.document.file_size and source.document.file_size > 1_048_576:
+                    raise ValueError("TXT exceeds 1 MiB.")
+                buffer = await client.download_media(source, in_memory=True)
+                if buffer is None:
+                    raise ValueError("Telegram file download failed.")
+                body = decode_uploaded_txt(filename, buffer.getvalue())
+                default_title = filename.rsplit(".", 1)[0]
+            else:
+                body = decode_uploaded_txt("telegram-note.txt", source.text.encode("utf-8"))
+                default_title = f"Telegram note {source.id}"
+            name = raw_args or default_title
+            if not name or len(name) > 160 or any(ord(ch) < 32 for ch in name):
+                raise ValueError("Course title must be 1 to 160 printable characters.")
         vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
         digest = await asyncio.to_thread(vault.save, message.from_user.id, name, body)
         await message.reply_text(
@@ -237,6 +242,7 @@ async def elite_navigation(client, query):
     elif section == "export":
         await query.message.reply_text(
             "TXT IMPORT STUDIO\n\n"
+            "EASIEST: /elitesave Test Notes | Hello Test TXT\n\n"
             "1. Send a TXT document or a text message to this bot.\n"
             "2. Reply to it with /elitesave Course Name\n"
             "3. View History, or use /eliteget SHA256 to download it.\n\n"
