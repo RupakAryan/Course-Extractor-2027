@@ -1,0 +1,17 @@
+name: Elite V4 checks
+on:
+  push:
+    branches: ['feature/extractor-elite-v4']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile main.py elite_storage.py test_elite_storage.py
+      - run: python -m unittest test_elite_storage -v
