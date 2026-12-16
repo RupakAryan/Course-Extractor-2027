@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from elite_storage import ExportVault, message_chunks, classify_http_status, decode_uploaded_txt
+from elite_storage import ExportVault, message_chunks, classify_http_status, decode_uploaded_txt, parse_inline_txt_command
 
 class VaultTests(unittest.TestCase):
     def test_private_history_and_deduplication(self):
@@ -33,6 +33,21 @@ class VaultTests(unittest.TestCase):
             with self.subTest(name=name, size=len(data)):
                 with self.assertRaises(ValueError):
                     decode_uploaded_txt(name, data)
+
+    def test_one_message_txt_save_command(self):
+        self.assertEqual(
+            parse_inline_txt_command("Test Notes | Hello Test TXT"),
+            ("Test Notes", "Hello Test TXT")
+        )
+        self.assertIsNone(parse_inline_txt_command("Test Notes"))
+        self.assertEqual(
+            parse_inline_txt_command("Math | formula 1 | formula 2"),
+            ("Math", "formula 1 | formula 2")
+        )
+        for invalid in ["| text", "Course | ", "Course | " + "a" * (1_048_576 + 1)]:
+            with self.subTest(invalid=invalid[:30]):
+                with self.assertRaises(ValueError):
+                    parse_inline_txt_command(invalid)
 
     def test_errors(self):
         self.assertEqual(classify_http_status(401), "TOKEN_EXPIRED_OR_INVALID")
