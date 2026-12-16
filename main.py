@@ -115,6 +115,57 @@ def elite_owner_allowed(user):
     owner = os.environ.get("ELITE_OWNER_ID", "").strip()
     return bool(user and owner.isdigit() and int(owner) > 0 and user.id == int(owner))
 
+@bot.on_message(filters.command(["elitesave"]) & filters.private)
+async def elite_save_authorized_txt(client, message):
+    """Import only text or a TXT document explicitly supplied by the owner."""
+    from pyrogram.enums import ParseMode
+    if not elite_owner_allowed(message.from_user):
+        await message.reply_text("Private vault. Owner access required.")
+        return
+    source = message.reply_to_message or message
+    if not source.document and not source.text:
+        await message.reply_text(
+            "To save your own TXT: send a .txt document or text message, "
+            "then reply to it with /elitesave Course Name. "
+            "You may also send a .txt file with the caption /elitesave Course Name."
+        )
+        return
+    from elite_storage import ExportVault, decode_uploaded_txt
+    try:
+        if source.document:
+            filename = source.document.file_name or ""
+            if not filename.lower().endswith(".txt"):
+                raise ValueError("Only .txt files can be imported.")
+            if source.document.file_size and source.document.file_size > 1_048_576:
+                raise ValueError("TXT exceeds 1 MiB.")
+            buffer = await client.download_media(source, in_memory=True)
+            if buffer is None:
+                raise ValueError("Telegram file download failed.")
+            body = decode_uploaded_txt(filename, buffer.getvalue())
+            default_title = filename.rsplit(".", 1)[0]
+        else:
+            body = decode_uploaded_txt("telegram-note.txt", source.text.encode("utf-8"))
+            default_title = f"Telegram note {source.id}"
+        name = " ".join(message.command[1:]).strip() if message.command else ""
+        name = name or default_title
+        if not name or len(name) > 160 or any(ord(ch) < 32 for ch in name):
+            raise ValueError("Course title must be 1 to 160 printable characters.")
+        vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
+        digest = await asyncio.to_thread(vault.save, message.from_user.id, name, body)
+        await message.reply_text(
+            f"Saved to your private TXT vault: {name}\\n"
+            f"SHA256: {digest}\\n"
+            f"Download: /eliteget {digest}\\n"
+            "Note: Render's temporary filesystem can lose vault history on redeploy. "
+            "Keep the original TXT or configure persistent storage.",
+            parse_mode=ParseMode.DISABLED
+        )
+    except ValueError as exc:
+        await message.reply_text(f"TXT import rejected: {exc}", parse_mode=ParseMode.DISABLED)
+    except Exception:
+        logging.exception("Elite TXT import failed")
+        await message.reply_text("TXT import failed; see the service logs.")
+
 @bot.on_message(filters.command(["eliteget"]) & filters.private)
 async def elite_get(client, message):
     if not elite_owner_allowed(message.from_user):
@@ -150,7 +201,7 @@ def elite_main_keyboard():
         [InlineKeyboardButton("Official Login (pending)", callback_data="elite:login")],
         [InlineKeyboardButton("Public Courses (pending)", callback_data="elite:public")],
         [InlineKeyboardButton("Saved Courses", callback_data="elite:vault"), InlineKeyboardButton("History", callback_data="elite:history")],
-        [InlineKeyboardButton("Export Studio (pending)", callback_data="elite:export")],
+        [InlineKeyboardButton("TXT Import Studio", callback_data="elite:export")],
         [InlineKeyboardButton("System Status", callback_data="elite:status")]
     ])
 
@@ -180,13 +231,25 @@ async def elite_navigation(client, query):
         from pyrogram.enums import ParseMode
         vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
         rows = await asyncio.to_thread(vault.history, query.from_user.id)
-        output = "\n".join(f"{course} | {created}" for course, digest, created in rows) or "No saved authorized exports."
+        output = "\n\n".join(f"{course} | {created}\n/eliteget {digest}" for course, digest, created in rows) or "No saved authorized exports.\nUse /elitesave to add your own TXT."
         for chunk in message_chunks(output):
             await query.message.reply_text(chunk, parse_mode=ParseMode.DISABLED)
+    elif section == "export":
+        await query.message.reply_text(
+            "TXT IMPORT STUDIO\\n\\n"
+            "1. Send a TXT document or a text message to this bot.\\n"
+            "2. Reply to it with /elitesave Course Name\\n"
+            "3. View History, or use /eliteget SHA256 to download it.\\n\\n"
+            "Import is owner-only and limited to 1 MiB of UTF-8 text. "
+            "This does not extract content from a course platform. "
+            "Render's temporary disk does not provide durable storage."
+        )
     elif section == "status":
-        await query.message.reply_text("Bot online. Dashboard callbacks operational.")
+        await query.message.reply_text("Bot online. Dashboard callbacks operational.\\nTXT Vault Import: available\\nOfficial course APIs: not connected.")
+    elif section == "login":
+        await query.message.reply_text("Official course-platform login is not connected. Approved provider API access is required.")
     else:
-        await query.message.reply_text("Integration pending: " + section)
+        await query.message.reply_text("Public course catalog is not connected to a verified source.")
 
 @bot.on_message(filters.command(["start"]))
 async def start(bot, message):
