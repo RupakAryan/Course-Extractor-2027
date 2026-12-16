@@ -83,6 +83,25 @@ bot = Client(
     bot_token=bot_token
 )
 
+@bot.on_message(filters.command(["elite"]) & filters.private)
+async def elite_dashboard(client, message):
+    await message.reply_text(
+        "💎 EXTRACTOR ELITE — V4.0\n\nPremium workspace preview",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Official Login", callback_data="elite:login")],
+            [InlineKeyboardButton("Public Courses", callback_data="elite:public")],
+            [InlineKeyboardButton("Saved Courses", callback_data="elite:vault"), InlineKeyboardButton("History", callback_data="elite:history")],
+            [InlineKeyboardButton("Export Studio", callback_data="elite:export")],
+            [InlineKeyboardButton("System Status", callback_data="elite:status")]
+        ])
+    )
+
+@bot.on_callback_query(filters.regex(r"^elite:(login|public|vault|history|export|status)$"))
+async def elite_navigation(client, query):
+    section = query.data.split(":", 1)[1]
+    await query.answer()
+    await query.message.reply_text("Bot callback is responding." if section == "status" else "Integration pending: " + section)
+
 @bot.on_message(filters.command(["start"]))
 async def start(bot, message):
     await message.reply_text(text="**🎉 Bot Is Running... 🚀**\n\n**🧑‍💻 Start Bot Using /help**")
