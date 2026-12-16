@@ -83,6 +83,22 @@ bot = Client(
     bot_token=bot_token
 )
 
+@bot.on_message(filters.command(["eliteadmin"]) & filters.private)
+async def elite_admin(client, message):
+    from pyrogram.enums import ParseMode
+    admins = {int(x.strip()) for x in os.environ.get("ELITE_ADMIN_IDS", "").split(",") if x.strip().isdigit()}
+    if not message.from_user or message.from_user.id not in admins:
+        await message.reply_text("Administrator access required.")
+        return
+    from pathlib import Path
+    import shutil
+    path = Path(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
+    disk = shutil.disk_usage(".")
+    await message.reply_text(
+        f"EXTRACTOR ELITE | Administration\nProcess: online\nDatabase: {'present' if path.is_file() else 'not initialized'}\nFree disk: {disk.free // (1024**2)} MB",
+        parse_mode=ParseMode.DISABLED
+    )
+
 @bot.on_message(filters.command(["elite"]) & filters.private)
 async def elite_dashboard(client, message):
     await message.reply_text(
