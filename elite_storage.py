@@ -36,3 +36,22 @@ def message_chunks(text, limit=3500):
 
 def classify_http_status(status):
     return {401:"TOKEN_EXPIRED_OR_INVALID",403:"ACCESS_DENIED",404:"NOT_FOUND",429:"RATE_LIMIT"}.get(status, "SERVER_ERROR" if status >= 500 else "HTTP_ERROR")
+
+
+def decode_uploaded_txt(filename, payload, max_bytes=1_048_576):
+    """Validate a user-provided UTF-8 TXT file before saving in the private vault.
+
+    This only imports files the owner explicitly provides. It does not retrieve
+    or bypass access controls on third-party course platforms.
+    """
+    if not isinstance(filename, str) or not filename.lower().endswith(".txt"):
+        raise ValueError("Only .txt files are supported.")
+    if not isinstance(payload, (bytes, bytearray)) or not 0 < len(payload) <= max_bytes:
+        raise ValueError("TXT must contain 1 byte to 1 MiB.")
+    try:
+        body = bytes(payload).decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("TXT must use UTF-8 encoding.") from exc
+    if not body.strip() or "\x00" in body:
+        raise ValueError("TXT is empty or contains binary data.")
+    return body
