@@ -100,7 +100,20 @@ async def elite_dashboard(client, message):
 async def elite_navigation(client, query):
     section = query.data.split(":", 1)[1]
     await query.answer()
-    await query.message.reply_text("Bot callback is responding." if section == "status" else "Integration pending: " + section)
+    if not query.from_user or query.message.chat.id != query.from_user.id:
+        return
+    if section in ("history", "vault"):
+        from elite_storage import ExportVault, message_chunks
+        from pyrogram.enums import ParseMode
+        vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
+        rows = await asyncio.to_thread(vault.history, query.from_user.id)
+        output = "\n".join(f"{course} | {created}" for course, digest, created in rows) or "No saved authorized exports."
+        for chunk in message_chunks(output):
+            await query.message.reply_text(chunk, parse_mode=ParseMode.DISABLED)
+    elif section == "status":
+        await query.message.reply_text("Bot online. Dashboard callbacks operational.")
+    else:
+        await query.message.reply_text("Integration pending: " + section)
 
 @bot.on_message(filters.command(["start"]))
 async def start(bot, message):
