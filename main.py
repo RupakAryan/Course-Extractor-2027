@@ -83,12 +83,24 @@ bot = Client(
     bot_token=bot_token
 )
 
+@bot.on_message(filters.command(["myid"]) & filters.private)
+async def elite_myid(client, message):
+    if not message.from_user:
+        return
+    user_id = message.from_user.id
+    await message.reply_text(
+        f"Your Telegram user ID: {user_id}\n"
+        "Set ELITE_OWNER_ID and ELITE_ADMIN_IDS to this ID in the Render test service.\n"
+        "Then try /elite and /eliteadmin."
+    )
+
 @bot.on_message(filters.command(["eliteadmin"]) & filters.private)
 async def elite_admin(client, message):
     from pyrogram.enums import ParseMode
     admins = {int(x.strip()) for x in os.environ.get("ELITE_ADMIN_IDS", "").split(",") if x.strip().isdigit()}
-    if not message.from_user or message.from_user.id not in admins:
-        await message.reply_text("Administrator access required.")
+    if not message.from_user or (message.from_user.id not in admins and not elite_owner_allowed(message.from_user)):
+        user_id = message.from_user.id if message.from_user else "unknown"
+        await message.reply_text(f"Administrator access required.\nYour Telegram ID: {user_id}\nSet ELITE_ADMIN_IDS to your ID in Render.")
         return
     from pathlib import Path
     import shutil
@@ -133,23 +145,27 @@ async def elite_get(client, message):
     document.name = "elite-" + digest[:16] + ".txt"
     await message.reply_document(document)
 
+def elite_main_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Official Login (pending)", callback_data="elite:login")],
+        [InlineKeyboardButton("Public Courses (pending)", callback_data="elite:public")],
+        [InlineKeyboardButton("Saved Courses", callback_data="elite:vault"), InlineKeyboardButton("History", callback_data="elite:history")],
+        [InlineKeyboardButton("Export Studio (pending)", callback_data="elite:export")],
+        [InlineKeyboardButton("System Status", callback_data="elite:status")]
+    ])
+
 @bot.on_message(filters.command(["elite"]) & filters.private)
 async def elite_dashboard(client, message):
     if not elite_owner_allowed(message.from_user):
-        await message.reply_text("Private workspace. Owner access required.")
+        user_id = message.from_user.id if message.from_user else "unknown"
+        await message.reply_text(f"Private workspace. Owner access required.\nYour Telegram ID: {user_id}\nSet ELITE_OWNER_ID to this ID in the Render test service.")
         return
     await message.reply_text(
         "💎 EXTRACTOR ELITE — V4.0\n\nPremium workspace preview",
-        reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("Official Login", callback_data="elite:login")],
-            [InlineKeyboardButton("Public Courses", callback_data="elite:public")],
-            [InlineKeyboardButton("Saved Courses", callback_data="elite:vault"), InlineKeyboardButton("History", callback_data="elite:history")],
-            [InlineKeyboardButton("Export Studio", callback_data="elite:export")],
-            [InlineKeyboardButton("System Status", callback_data="elite:status")]
-        ])
+        reply_markup=elite_main_keyboard()
     )
 
-@bot.on_callback_query(filters.regex(r"^elite:(login|public|vault|history|export|status)$"))
+@bot.on_callback_query(filters.regex(r"^elite:(home|login|public|vault|history|export|status)$"))
 async def elite_navigation(client, query):
     section = query.data.split(":", 1)[1]
     await query.answer()
@@ -157,7 +173,9 @@ async def elite_navigation(client, query):
         return
     if not elite_owner_allowed(query.from_user):
         return
-    if section in ("history", "vault"):
+    if section == "home":
+        await query.message.reply_text("💎 EXTRACTOR ELITE — V4.0\n\nOwner workspace", reply_markup=elite_main_keyboard())
+    elif section in ("history", "vault"):
         from elite_storage import ExportVault, message_chunks
         from pyrogram.enums import ParseMode
         vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
@@ -172,7 +190,7 @@ async def elite_navigation(client, query):
 
 @bot.on_message(filters.command(["start"]))
 async def start(bot, message):
-    await message.reply_text(text="**🎉 Bot Is Running... 🚀**\n\n**🧑‍💻 Start Bot Using /help**")
+    await message.reply_text(text="**🎉 Bot Is Running... 🚀**\n\n**🧑‍💻 Start Bot Using /help**\n\n💎 New Private Dashboard: /elite\n🆔 Check your Telegram ID: /myid")
 
 @bot.on_message(filters.command(["help"]))
 async def help(bot, message):
@@ -182,6 +200,8 @@ async def help(bot, message):
         InlineKeyboardButton("📘 Classplus Without Purchase 📘", callback_data="cpwp")
     ],[
         InlineKeyboardButton("📒 Appx Without Purchase 📒", callback_data="appxwp")
+    ],[
+        InlineKeyboardButton("💎 Elite V4 Private Dashboard", callback_data="elite:home")
     ]]
     reply_markup = InlineKeyboardMarkup(keyboard)
     await message.reply_text(
