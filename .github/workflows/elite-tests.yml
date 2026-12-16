@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m py_compile main.py elite_storage.py test_elite_storage.py
-      - run: python -m unittest test_elite_storage -v
+      - run: python -m py_compile main.py config.py elite_storage.py test_elite_storage.py test_elite_config.py
+      - run: python -m unittest test_elite_storage test_elite_config -v
