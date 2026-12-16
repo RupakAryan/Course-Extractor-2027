@@ -103,6 +103,36 @@ def elite_owner_allowed(user):
     owner = os.environ.get("ELITE_OWNER_ID", "").strip()
     return bool(user and owner.isdigit() and int(owner) > 0 and user.id == int(owner))
 
+@bot.on_message(filters.command(["eliteget"]) & filters.private)
+async def elite_get(client, message):
+    if not elite_owner_allowed(message.from_user):
+        return
+    from elite_storage import ExportVault
+    from io import BytesIO
+    vault = ExportVault(os.environ.get("ELITE_DB_PATH", "elite_data/exports.sqlite3"))
+    owner = message.from_user.id
+    rows = await asyncio.to_thread(vault.history, owner)
+    args = message.command[1:]
+    if len(args) != 1:
+        from pyrogram.enums import ParseMode
+        from elite_storage import message_chunks
+        listing = "\n".join(f"{i+1}. {course} | {digest}" for i, (course, digest, created) in enumerate(rows)) or "No saved exports."
+        for chunk in message_chunks("Use /eliteget SHA256 to retrieve your own saved TXT.\n" + listing):
+            await message.reply_text(chunk, parse_mode=ParseMode.DISABLED)
+        return
+    matches = [(course, digest) for course, digest, created in rows if digest == args[0]]
+    if not matches:
+        await message.reply_text("Export not found.")
+        return
+    course, digest = matches[0]
+    body = await asyncio.to_thread(vault.retrieve, owner, course, digest)
+    if body is None:
+        await message.reply_text("Export not found.")
+        return
+    document = BytesIO(body.encode("utf-8"))
+    document.name = "elite-" + digest[:16] + ".txt"
+    await message.reply_document(document)
+
 @bot.on_message(filters.command(["elite"]) & filters.private)
 async def elite_dashboard(client, message):
     if not elite_owner_allowed(message.from_user):
